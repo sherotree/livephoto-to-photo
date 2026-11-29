@@ -1,0 +1,22 @@
+# Deno
+.deno/
+deno.lock
+
+# Tests
+*.test.ts.snap
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp
+*.tmp
+tmp/
+temp/
