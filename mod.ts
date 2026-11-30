@@ -1,30 +1,32 @@
 /**
- * TypeScript library for extracting still JPEG images from Apple Live Photos.
- * 
- * Live Photos combine a high-resolution still (HEIC) with a short video clip (.mov/.mp4).
- * This library extracts the still image as a standard JPEG from either component.
- * 
+ * TypeScript library for extracting still JPEG images from Apple Live Photos
+ * (and compatible `.livp` containers).
+ *
+ * Live Photos combine a high-resolution still (HEIC) with a short video clip
+ * (`.mov`/`.mp4`). This library extracts a standard JPEG from either component,
+ * or from a `.livp` ZIP that embeds a JPEG and/or video.
+ *
  * Web tool: https://www.uwarp.design/livephoto-to-photo
- * 
- * **Dependencies:**
- * - For HEIC: Requires libheif or a browser with native HEIC support
- * - For video: Requires FFmpeg installed and available in PATH
- * 
+ *
+ * **System dependencies:**
+ * - HEIC: `heif-convert` from libheif / libheif-examples
+ * - Video (`.mov`/`.mp4`): FFmpeg on PATH
+ * - `.livp` with embedded JPEG: no external tools (ZIP parse only)
+ * - `.livp` video-only fallback: FFmpeg
+ *
  * @example
  * ```ts
  * import { extractPhoto } from '@sherotree/livephoto-to-photo';
- * 
- * // From HEIC still (usually sharper)
+ *
  * const heicData = await Deno.readFile('IMG_1234.HEIC');
  * const { data, sourceFormat } = await extractPhoto(heicData);
  * await Deno.writeFile('photo.jpg', data);
- * 
- * // From video component
+ *
  * const videoData = await Deno.readFile('IMG_1234.MOV');
  * const { data: jpegData } = await extractPhoto(videoData, { quality: 95 });
  * await Deno.writeFile('photo.jpg', jpegData);
  * ```
- * 
+ *
  * @module
  */
 

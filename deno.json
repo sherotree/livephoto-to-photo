@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "license": "MIT",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./cli": "./cli.ts"
   },
   "publish": {
     "include": [
       "mod.ts",
+      "cli.ts",
       "src/**/*.ts",
       "LICENSE",
       "README.md"
@@ -20,7 +22,8 @@
   },
   "tasks": {
     "test": "deno test -A tests/",
-    "check": "deno check mod.ts",
+    "check": "deno check mod.ts cli.ts examples/basic.ts",
+    "example": "deno run -A examples/basic.ts",
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },
   "imports": {

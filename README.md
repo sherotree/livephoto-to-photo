@@ -2,7 +2,7 @@
 
 [Live Photo to Photo](https://www.uwarp.design/livephoto-to-photo) — free browser tool for extracting still JPEGs from Apple Live Photos (the reference UI for this library).
 
-Portable TypeScript library for extracting still JPEG images from Apple Live Photos. Supports both HEIC still images and .mov/.mp4 video components. All operations are local-first with no network dependencies.
+Portable TypeScript library for extracting still JPEG images from Live Photos. Supports HEIC stills, `.mov`/`.mp4` video components, and `.livp` ZIP containers. All operations are local-first with no network dependencies.
 
 Package: **`@sherotree/livephoto-to-photo`** on [JSR](https://jsr.io/@sherotree/livephoto-to-photo) (`0.1.0`).
 
@@ -28,43 +28,54 @@ await Deno.writeFile('photo.jpg', data);
 const videoData = await Deno.readFile('IMG_1234.MOV');
 const { data: jpegData } = await extractPhoto(videoData, { quality: 95 });
 await Deno.writeFile('photo.jpg', jpegData);
+
+// From .livp container (embedded JPEG preferred)
+const livpData = await Deno.readFile('IMG_1234.livp');
+const { data: fromLivp } = await extractPhoto(livpData);
+await Deno.writeFile('photo.jpg', fromLivp);
 ```
 
 ## System dependencies
 
-This library requires external tools to decode Live Photo formats:
+This library shells out to well-known tools. Missing tools fail with `MissingDependencyError` and install instructions.
 
-**For HEIC stills:**
-- macOS: `brew install libheif`
-- Ubuntu/Debian: `apt-get install libheif-examples`
+| Input | Dependency | Install |
+| --- | --- | --- |
+| HEIC / HEIF still | **libheif** (`heif-convert` on PATH) | macOS: `brew install libheif`<br>Ubuntu/Debian: `apt-get install libheif-examples` |
+| `.mov` / `.mp4` video | **FFmpeg** (`ffmpeg` on PATH) | macOS: `brew install ffmpeg`<br>Ubuntu/Debian: `apt-get install ffmpeg`<br>Windows: [ffmpeg.org](https://ffmpeg.org/download.html) |
+| `.livp` with embedded JPEG | None (ZIP parse only) | — |
+| `.livp` video-only fallback | **FFmpeg** | Same as video row |
 
-**For video (.mov/.mp4):**
-- macOS: `brew install ffmpeg`
-- Ubuntu/Debian: `apt-get install ffmpeg`
-- Windows: Download from [ffmpeg.org](https://ffmpeg.org/download.html)
+**Tip:** Prefer the HEIC still when available (sharper key photo). The video path only needs FFmpeg and is often easier to set up than libheif.
 
-**Tip:** The video component only requires FFmpeg and is often easier to work with than HEIC.
+## CLI
+
+```bash
+deno run -A jsr:@sherotree/livephoto-to-photo/cli -- IMG_1234.MOV photo.jpg --quality=92
+# or from a checkout:
+deno run -A cli.ts IMG_1234.MOV photo.jpg --quality=92
+```
 
 ## API
 
 | Export | Role |
 | --- | --- |
-| `extractPhoto(data, options?)` | Extract still JPEG from Live Photo component |
+| `extractPhoto(data, options?)` | Extract still JPEG from HEIC, video, or `.livp` |
 | `ExtractedPhoto` | Result type with JPEG data and source format |
 | `ExtractOptions` | Options for quality control |
 | `MissingDependencyError` | Error when required tools are not installed |
-| `UnsupportedFormatError` | Error when input format is not recognized |
+| `UnsupportedFormatError` | Error when input format is not recognized / cannot be decoded |
 
 ### Types
 
 ```ts
 interface ExtractedPhoto {
-  data: Uint8Array;              // JPEG image data
-  sourceFormat: 'heic' | 'video'; // Original input format
+  data: Uint8Array;                       // JPEG image data
+  sourceFormat: 'heic' | 'video' | 'livp'; // Original input format
 }
 
 interface ExtractOptions {
-  quality?: number;  // JPEG quality (1-100, default: 92)
+  quality?: number;  // JPEG quality (1-100, default: 92); applies to HEIC/video encode
 }
 ```
 
@@ -79,8 +90,6 @@ const heicData = await Deno.readFile('IMG_1234.HEIC');
 const { data, sourceFormat } = await extractPhoto(heicData);
 
 console.log('Source:', sourceFormat); // 'heic'
-console.log('Size:', data.length, 'bytes');
-
 await Deno.writeFile('photo.jpg', data);
 ```
 
@@ -89,10 +98,20 @@ await Deno.writeFile('photo.jpg', data);
 ```ts
 import { extractPhoto } from '@sherotree/livephoto-to-photo';
 
-// Extract first frame from Live Photo video
 const videoData = await Deno.readFile('IMG_1234.MOV');
 const { data } = await extractPhoto(videoData);
+await Deno.writeFile('photo.jpg', data);
+```
 
+### Extract from .livp
+
+```ts
+import { extractPhoto } from '@sherotree/livephoto-to-photo';
+
+// .livp is a ZIP with a JPEG still and/or MP4 clip (common on some phone exports)
+const livpData = await Deno.readFile('IMG_1234.livp');
+const { data, sourceFormat } = await extractPhoto(livpData);
+console.log(sourceFormat); // 'livp'
 await Deno.writeFile('photo.jpg', data);
 ```
 
@@ -102,14 +121,8 @@ await Deno.writeFile('photo.jpg', data);
 import { extractPhoto } from '@sherotree/livephoto-to-photo';
 
 const videoData = await Deno.readFile('IMG_1234.MOV');
-
-// High quality (larger file)
 const hq = await extractPhoto(videoData, { quality: 95 });
 await Deno.writeFile('photo-hq.jpg', hq.data);
-
-// Lower quality (smaller file)
-const lq = await extractPhoto(videoData, { quality: 70 });
-await Deno.writeFile('photo-lq.jpg', lq.data);
 ```
 
 ### Handle errors gracefully
@@ -127,7 +140,8 @@ try {
   await Deno.writeFile('photo.jpg', result.data);
 } catch (error) {
   if (error instanceof MissingDependencyError) {
-    console.error('Missing required tool:', error.message);
+    console.error('Missing required tool:', error.dependency);
+    console.error(error.message);
   } else if (error instanceof UnsupportedFormatError) {
     console.error('Invalid file format:', error.message);
   } else {
@@ -136,51 +150,18 @@ try {
 }
 ```
 
-### Process multiple files
-
-```ts
-import { extractPhoto } from '@sherotree/livephoto-to-photo';
-
-const files = ['IMG_1234.MOV', 'IMG_5678.MOV', 'IMG_9012.HEIC'];
-
-for (const file of files) {
-  const data = await Deno.readFile(file);
-  const { data: jpeg, sourceFormat } = await extractPhoto(data);
-  
-  const outName = file.replace(/\.(HEIC|MOV|mov|heic)$/, '.jpg');
-  await Deno.writeFile(outName, jpeg);
-  
-  console.log(`✓ ${file} (${sourceFormat}) → ${outName}`);
-}
-```
-
 ## Live Photo formats
 
-Apple Live Photos consist of two components:
-
-1. **HEIC still** (`.heic`/`.HEIC`) — The main high-resolution photo
-   - Usually sharper and higher quality
-   - Requires libheif to decode
-   - Exported from iPhone Photos app
-
-2. **Video component** (`.mov`/`.mp4`) — Short video clip (typically 3 seconds)
-   - Contains motion before and after the photo
-   - Requires FFmpeg to extract frames
-   - First frame is extracted as JPEG
-
-This library accepts either component and extracts a standard JPEG photo.
-
-## Performance
-
-- **HEIC**: Decoding time depends on image resolution and libheif performance
-- **Video**: Frame extraction is fast (typically <100ms for small videos)
-- **Quality**: Higher quality settings increase processing time and file size
+1. **HEIC still** (`.heic` / `.HEIC`) — Main high-resolution photo; requires libheif.
+2. **Video component** (`.mov` / `.mp4`) — Short clip; FFmpeg extracts the first frame as JPEG.
+3. **`.livp` container** — ZIP with an embedded JPEG and/or MP4; JPEG is used when present (no external tools). Video-only `.livp` files fall back to FFmpeg.
 
 ## Checks
 
 ```bash
 deno task check
 deno task test
+deno task example
 deno task publish:dry-run
 ```
 
